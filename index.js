@@ -58,6 +58,65 @@ async function deleteChatFile(characterAvatar, chatName) {
 }
 
 
+/**
+ * Собирает текстовую справку по карточке для system-маркера.
+ * Используем поля v2-карточки если есть, иначе fallback на верхний уровень.
+ */
+function snapshotCharacterCard(char) {
+    const data = char.data || {};
+    const pick = (a, b) => (a && a.trim ? a.trim() : (b && b.trim ? b.trim() : ''));
+    const description = pick(data.description, char.description);
+    const personality = pick(data.personality, char.personality);
+    const scenario = pick(data.scenario, char.scenario);
+    return {
+        name: char.name,
+        description,
+        personality,
+        scenario,
+    };
+}
+
+function buildSystemMarker(prevSnap, nextChar) {
+    const parts = [];
+    parts.push(`[Смена активного персонажа]`);
+    parts.push(`До этого момента в сцене действовал персонаж: ${prevSnap.name}.`);
+    if (prevSnap.description) parts.push(`Описание ${prevSnap.name}: ${prevSnap.description}`);
+    if (prevSnap.personality) parts.push(`Личность ${prevSnap.name}: ${prevSnap.personality}`);
+    if (prevSnap.scenario) parts.push(`Сценарий ${prevSnap.name}: ${prevSnap.scenario}`);
+    parts.push(`С этого момента активный персонаж — ${nextChar.name}. Все его реплики и действия должны соответствовать его карточке. Сцена продолжается без перезапуска: учитывай всю предыдущую переписку как уже произошедшие события.`);
+    return parts.join('\n\n');
+}
+
+/**
+ * Проставляет имя старому персонажу всем сообщениям бота, у которых
+ * имя пустое или совпадает с именем уходящего/текущего персонажа.
+ * Не трогает сообщения, у которых уже есть отличающееся имя
+ * (значит они уже были промаркированы прошлым свапом).
+ */
+function relabelBotMessages(chatArray, prevName) {
+    let count = 0;
+    for (const msg of chatArray) {
+        if (!msg || msg.is_user || msg.is_system) continue;
+        const cur = (msg.name || '').trim();
+        if (!cur || cur === prevName || cur === '{{char}}') {
+            msg.name = prevName;
+            count++;
+        }
+    }
+    return count;
+}
+
+function makeSystemMessage(text) {
+    return {
+        name: 'System',
+        is_user: false,
+        is_system: true,
+        send_date: new Date().toISOString(),
+        mes: text,
+        extra: { type: 'narrator', isSmallSys: true },
+    };
+}
+
 async function performSwap(targetAvatar) {
     const sourceChid = this_chid;
     const sourceChar = characters[sourceChid];
@@ -100,10 +159,25 @@ async function performSwap(targetAvatar) {
     toastr.info(`Переезжаем чат к ${targetChar.name}…`);
 
     try {
+        // 1. читаем текущий jsonl
         const chatArray = await readChatFile(sourceChar.avatar, chatId);
+
+        // 2. снапшот старой карточки + перемаркировка реплик
+        const prevSnap = snapshotCharacterCard(sourceChar);
+        const relabeled = relabelBotMessages(chatArray, prevSnap.name);
+        console.log(`[CS] relabeled ${relabeled} message(s) → "${prevSnap.name}"`);
+
+        // 3. system-маркер в конец истории
+        const markerText = buildSystemMarker(prevSnap, targetChar);
+        chatArray.push(makeSystemMessage(markerText));
+
+        // 4. сохраняем модифицированный чат у нового персонажа
         await saveChatFile(targetChid, chatId, chatArray);
+
+        // 5. удаляем у старого
         await deleteChatFile(sourceChar.avatar, chatId);
 
+        // 6. переключаемся
         await selectCharacterById(targetChid);
         await openCharacterChat(chatId);
 
