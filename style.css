@@ -1,0 +1,57 @@
+#character_switcher {
+    margin-top: 10px;
+}
+
+#character_switcher .cs-row {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+    margin-top: 8px;
+}
+
+#character_switcher .cs-select {
+    flex: 1;
+    padding: 6px 10px;
+    font-family: 'Nunito', 'Comfortaa', var(--mainFontFamily), sans-serif;
+    font-weight: 800;
+    font-size: 0.95em;
+    color: var(--SmartThemeBodyColor);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent);
+    backdrop-filter: blur(6px) saturate(180%);
+    -webkit-backdrop-filter: blur(6px) saturate(180%);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 60%, transparent);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+#character_switcher .cs-select:hover,
+#character_switcher .cs-select:focus {
+    border-color: var(--SmartThemeQuoteColor);
+}
+
+#character_switcher .cs-btn {
+    padding: 6px 12px;
+    border-radius: 10px;
+    backdrop-filter: blur(6px) saturate(180%);
+    -webkit-backdrop-filter: blur(6px) saturate(180%);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 70%, transparent);
+    border: 1px solid color-mix(in srgb, var(--SmartThemeBorderColor) 60%, transparent);
+    transition: transform 0.1s ease, border-color 0.15s ease;
+}
+
+#character_switcher .cs-btn:hover {
+    border-color: var(--SmartThemeQuoteColor);
+    transform: translateY(-1px);
+}
+
+#character_switcher .cs-btn:active {
+    transform: translateY(0);
+}
+
+#character_switcher .cs-hint {
+    display: block;
+    margin-top: 6px;
+    opacity: 0.65;
+    font-size: 0.8em;
+}
