@@ -166,7 +166,6 @@ async function openPicker() {
         $items.on('click', async function () {
             if ($(this).hasClass('cs-item-active')) return;
             const avatar = $(this).data('avatar');
-            // Закрываем попап (унифицированный селектор для разных версий ST)
             $('#dialogue_popup_ok').trigger('click');
             $('.popup-button-ok').trigger('click');
             await performSwap(avatar);
@@ -177,10 +176,46 @@ async function openPicker() {
 }
 
 
+/**
+ * Универсальный поиск контейнера меню магии.
+ * В разных версиях/темах ST контейнер называется по-разному, поэтому ищем
+ * сначала по известным id, потом — по якорным пунктам ("Авторские заметки",
+ * "Перевоплощение" и т.п.) и берём их прямого родителя.
+ */
+function findWandMenu() {
+    // 1. известные id
+    const byId = document.querySelector('#extensionsMenu, #extensions_menu, #wand_menu, #wandMenu');
+    if (byId) return byId;
+
+    // 2. ищем по тексту якорных пунктов меню магии и берём родителя
+    const anchors = ['Авторские заметки', "Author's Note", 'CFG Scale', 'Перевоплощение', 'Impersonate', 'Продолжить', 'Continue'];
+    const allItems = document.querySelectorAll('div.list-group-item, li.list-group-item, [class*="extensionsMenu"]');
+    for (const el of allItems) {
+        const text = (el.textContent || '').trim();
+        if (anchors.some(a => text === a || text.startsWith(a))) {
+            const parent = el.parentElement;
+            if (parent && parent.children.length >= 3) return parent;
+        }
+    }
+
+    // 3. fallback: видимый sibling рядом с #options_button
+    const optBtn = document.getElementById('options_button');
+    if (optBtn) {
+        // ищем у родителя или соседних узлов список с >=3 пунктов
+        const candidates = [optBtn.parentElement, optBtn.nextElementSibling, optBtn.previousElementSibling]
+            .filter(Boolean);
+        for (const c of candidates) {
+            const list = c.querySelector?.('.list-group, ul, .extensionsMenu');
+            if (list && list.children.length >= 3) return list;
+        }
+    }
+    return null;
+}
+
 function injectWandMenuItem() {
-    const $menu = $('#extensionsMenu');
-    if (!$menu.length) return false;
-    if ($menu.find('#cs_wand_item').length) return true;
+    const menu = findWandMenu();
+    if (!menu) return false;
+    if (menu.querySelector('#cs_wand_item')) return true;
 
     const $item = $(`
         <div id="cs_wand_item" class="list-group-item flex-container flexGap5 interactable" tabindex="0" title="Сменить персонажа в текущем чате">
@@ -189,19 +224,28 @@ function injectWandMenuItem() {
         </div>
     `);
     $item.on('click', openPicker);
-    $menu.append($item);
+    menu.appendChild($item[0]);
+    console.log('[CS] menu item injected into', menu.id || menu.className);
     return true;
 }
 
 jQuery(async () => {
     const tryInject = () => injectWandMenuItem();
+
     tryInject();
     eventSource.on(event_types.APP_READY, tryInject);
     eventSource.on(event_types.CHAT_CHANGED, tryInject);
 
+    // Главная страховка: следим за DOM. Когда меню магии появляется/пересоздаётся —
+    // переинжектим. Останавливать observer не нужно, он дешёвый.
+    const observer = new MutationObserver(() => {
+        if (!document.querySelector('#cs_wand_item')) tryInject();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
     let attempts = 0;
     const iv = setInterval(() => {
-        if (tryInject() || ++attempts > 20) clearInterval(iv);
+        if (tryInject() || ++attempts > 40) clearInterval(iv);
     }, 500);
 
     console.log(`[${MODULE}] loaded`);
