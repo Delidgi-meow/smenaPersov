@@ -58,10 +58,6 @@ async function deleteChatFile(characterAvatar, chatName) {
 }
 
 
-/**
- * Собирает текстовую справку по карточке для system-маркера.
- * Используем поля v2-карточки если есть, иначе fallback на верхний уровень.
- */
 function snapshotCharacterCard(char) {
     const data = char.data || {};
     const pick = (a, b) => (a && a.trim ? a.trim() : (b && b.trim ? b.trim() : ''));
@@ -87,12 +83,6 @@ function buildSystemMarker(prevSnap, nextChar) {
     return parts.join('\n\n');
 }
 
-/**
- * Проставляет имя старому персонажу всем сообщениям бота, у которых
- * имя пустое или совпадает с именем уходящего/текущего персонажа.
- * Не трогает сообщения, у которых уже есть отличающееся имя
- * (значит они уже были промаркированы прошлым свапом).
- */
 function relabelBotMessages(chatArray, prevName) {
     let count = 0;
     for (const msg of chatArray) {
@@ -159,25 +149,19 @@ async function performSwap(targetAvatar) {
     toastr.info(`Переезжаем чат к ${targetChar.name}…`);
 
     try {
-        // 1. читаем текущий jsonl
         const chatArray = await readChatFile(sourceChar.avatar, chatId);
 
-        // 2. снапшот старой карточки + перемаркировка реплик
         const prevSnap = snapshotCharacterCard(sourceChar);
         const relabeled = relabelBotMessages(chatArray, prevSnap.name);
         console.log(`[CS] relabeled ${relabeled} message(s) → "${prevSnap.name}"`);
 
-        // 3. system-маркер в конец истории
         const markerText = buildSystemMarker(prevSnap, targetChar);
         chatArray.push(makeSystemMessage(markerText));
 
-        // 4. сохраняем модифицированный чат у нового персонажа
         await saveChatFile(targetChid, chatId, chatArray);
 
-        // 5. удаляем у старого
         await deleteChatFile(sourceChar.avatar, chatId);
 
-        // 6. переключаемся
         await selectCharacterById(targetChid);
         await openCharacterChat(chatId);
 
@@ -212,7 +196,7 @@ function buildPickerHtml() {
         <h3 class="cs-title">Сменить персонажа</h3>
         <input type="text" class="cs-search text_pole" placeholder="Поиск…">
         <div class="cs-list">${items}</div>
-        <small class="cs-hint">Чат переедет к новому персонажу. История сохранится, подтянется его лорбук.</small>
+        <small class="cs-hint">Мур мяу</small>
     </div>`;
 }
 
@@ -249,19 +233,9 @@ async function openPicker() {
     await popupPromise;
 }
 
-
-/**
- * Универсальный поиск контейнера меню магии.
- * В разных версиях/темах ST контейнер называется по-разному, поэтому ищем
- * сначала по известным id, потом — по якорным пунктам ("Авторские заметки",
- * "Перевоплощение" и т.п.) и берём их прямого родителя.
- */
 function findWandMenu() {
-    // 1. известные id
     const byId = document.querySelector('#extensionsMenu, #extensions_menu, #wand_menu, #wandMenu');
     if (byId) return byId;
-
-    // 2. ищем по тексту якорных пунктов меню магии и берём родителя
     const anchors = ['Авторские заметки', "Author's Note", 'CFG Scale', 'Перевоплощение', 'Impersonate', 'Продолжить', 'Continue'];
     const allItems = document.querySelectorAll('div.list-group-item, li.list-group-item, [class*="extensionsMenu"]');
     for (const el of allItems) {
@@ -272,10 +246,8 @@ function findWandMenu() {
         }
     }
 
-    // 3. fallback: видимый sibling рядом с #options_button
     const optBtn = document.getElementById('options_button');
     if (optBtn) {
-        // ищем у родителя или соседних узлов список с >=3 пунктов
         const candidates = [optBtn.parentElement, optBtn.nextElementSibling, optBtn.previousElementSibling]
             .filter(Boolean);
         for (const c of candidates) {
@@ -310,8 +282,6 @@ jQuery(async () => {
     eventSource.on(event_types.APP_READY, tryInject);
     eventSource.on(event_types.CHAT_CHANGED, tryInject);
 
-    // Главная страховка: следим за DOM. Когда меню магии появляется/пересоздаётся —
-    // переинжектим. Останавливать observer не нужно, он дешёвый.
     const observer = new MutationObserver(() => {
         if (!document.querySelector('#cs_wand_item')) tryInject();
     });
